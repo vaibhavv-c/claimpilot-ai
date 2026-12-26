@@ -1,0 +1,76 @@
+# ClaimPilot AI — Cross-Platform Backend Justfile (macOS, Linux, Windows PowerShell)
+
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+python_sys := if os_family() == "windows" { "python" } else { "python3" }
+venv_dir := ".venv"
+venv_py := if os_family() == "windows" { ".venv\\Scripts\\python.exe" } else { ".venv/bin/python" }
+venv_pip := if os_family() == "windows" { ".venv\\Scripts\\pip.exe" } else { ".venv/bin/pip" }
+venv_uvicorn := if os_family() == "windows" { ".venv\\Scripts\\uvicorn.exe" } else { ".venv/bin/uvicorn" }
+venv_pytest := if os_family() == "windows" { ".venv\\Scripts\\pytest.exe" } else { ".venv/bin/pytest" }
+venv_alembic := if os_family() == "windows" { ".venv\\Scripts\\alembic.exe" } else { ".venv/bin/alembic" }
+
+# List all available backend recipes
+default:
+    @just --list
+
+# Diagnose OS, Python version, virtualenv, tzdata, and configuration
+doctor:
+    {{python_sys}} -c "import platform, sys, pathlib; print('OS:', platform.platform()); print('Python:', sys.version.split()[0]); print('.venv exists:', pathlib.Path('.venv').exists()); print('.env exists:', pathlib.Path('.env').exists())"
+    {{venv_py}} -c "import importlib.util, zoneinfo; tz=zoneinfo.ZoneInfo('Asia/Kolkata'); print('tzdata/Asia/Kolkata OK:', tz.key); [print(p, 'installed:', importlib.util.find_spec(p) is not None) for p in ('fastapi','uvicorn','sqlalchemy','alembic','google','tavily','PIL','pypdf','reportlab','argon2','pytest')]"
+
+# Safe first-time setup (creates venv, installs dependencies, copies .env.example if missing)
+setup: venv install
+    {{python_sys}} -c "import pathlib, shutil; env=pathlib.Path('.env'); ex=pathlib.Path('.env.example'); (not env.exists() and ex.exists()) and (shutil.copy2(ex, env), print('Created .env from .env.example')) or print('.env already exists — preserved')"
+
+# Create local virtual environment if absent
+venv:
+    {{python_sys}} -c "import pathlib, subprocess, sys; pathlib.Path('.venv').exists() or subprocess.check_call([sys.executable, '-m', 'venv', '.venv'])"
+
+# Install declared Python dependencies from requirements.txt (includes tzdata for Windows)
+install:
+    {{venv_pip}} install -r requirements.txt
+
+# Start the backend server normally
+run:
+    {{venv_uvicorn}} app.main:app --host 127.0.0.1 --port 8000
+
+# Start the backend development server with auto-reload
+dev:
+    {{venv_uvicorn}} app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Validate imports, syntax compilation, and timezone support
+check:
+    {{venv_py}} -m compileall -q app tests
+    {{venv_py}} -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Kolkata'); from app.main import create_app; app=create_app(); print('App check OK:', app.title)"
+
+# Run automated backend tests with pytest
+test:
+    {{venv_pytest}} -q
+
+# Run configured linter (uses ruff if installed, otherwise syntax & check)
+lint:
+    {{venv_py}} -c "import importlib.util, subprocess, sys; raise SystemExit(subprocess.call([sys.executable,'-m','ruff','check','app','tests']) if importlib.util.find_spec('ruff') else (print('ruff not installed — running compileall check'), subprocess.call([sys.executable,'-m','compileall','-q','app','tests']))[1])"
+
+# Run configured formatter (uses ruff if installed)
+format:
+    {{venv_py}} -c "import importlib.util, subprocess, sys; sys.exit(subprocess.call([sys.executable,'-m','ruff','format','app','tests']) if importlib.util.find_spec('ruff') else (print('ruff not installed; skipping formatting'), 0)[1])"
+
+# Safely remove generated Python caches ONLY (never touches .db, vault, .env, or reports)
+clean:
+    {{python_sys}} -c "import pathlib, shutil; targets=['.pytest_cache','.ruff_cache']; [shutil.rmtree(p, ignore_errors=True) for t in targets for p in [pathlib.Path(t)] if p.exists()]; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('__pycache__') if '.venv' not in p.parts]; print('Safe cache cleanup completed')"
+
+# Safely recreate the virtual environment (preserves .env, data/, and source code)
+reset-env:
+    {{python_sys}} -c "import pathlib, shutil, subprocess, sys; v=pathlib.Path('.venv'); v.exists() and shutil.rmtree(v); subprocess.check_call([sys.executable, '-m', 'venv', '.venv']); print('Recreated .venv')"
+
+# Recreate virtual environment and reinstall declared dependencies
+reinstall: reset-env install
+
+# Controlled dependency check (shows outdated packages without forcing breaking upgrades)
+update:
+    {{venv_pip}} list --outdated
+
+# Apply safe Alembic database migrations (preserves existing SQLite records)
+migrate:
+    {{venv_py}} -c "from app.db.migrations import run_safe_migrations; print('Migration result:', run_safe_migrations(create_backup=True))"
