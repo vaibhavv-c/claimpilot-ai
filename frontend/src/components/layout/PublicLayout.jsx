@@ -108,7 +108,7 @@ export function PublicLayout({ children }) {
       <a href="#main-content" className="skip-link">Skip to content</a>
 
       <header className={`public-nav ${scrolled ? 'scrolled' : ''}`}>
-        <Link to="/" style={{ textDecoration: 'none' }} aria-label="ClaimPilot AI Home">
+        <Link to="/" className={isLanding ? 'pub-home-brand' : undefined} style={{ textDecoration: 'none' }} aria-label="ClaimPilot AI Home">
           <Logo dark={resolved === 'dark'} size={30} />
         </Link>
 
