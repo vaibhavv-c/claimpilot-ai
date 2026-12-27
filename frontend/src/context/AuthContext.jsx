@@ -167,6 +167,15 @@ export function AuthProvider({ children }) {
     return updated;
   }, []);
 
+  const unlinkGoogleAccount = useCallback(async ({ current_password }) => {
+    const seq = ++authSeqRef.current;
+    const updated = await api.unlinkGoogleAccount({ current_password });
+    if (seq !== authSeqRef.current) return updated;
+    setCsrfToken(updated.csrf_token);
+    setUser(updated);
+    return updated;
+  }, []);
+
   const logout = useCallback(async () => {
     // Snapshot CSRF so server-side session revocation passes CSRF verification
     // while local auth state is cleared and pending requests are aborted immediately.
@@ -209,6 +218,7 @@ export function AuthProvider({ children }) {
         register,
         loginWithGoogle,
         linkGoogleAccount,
+        unlinkGoogleAccount,
         logout,
         updateProfile,
         refreshUser: () => hydrateSession({ silent: true }),

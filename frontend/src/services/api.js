@@ -149,6 +149,7 @@ export const api = {
   getGoogleAuthStatus: () => request('/api/auth/google/status', { timeoutMs: 8000 }),
   googleAuth: (payload) => request('/api/auth/google', { method: 'POST', body: payload }),
   linkGoogleAccount: (payload) => request('/api/auth/google/link', { method: 'POST', body: payload }),
+  unlinkGoogleAccount: (payload) => request('/api/auth/google/unlink', { method: 'POST', body: payload }),
   logout: (csrfOverride = null) =>
     request('/api/auth/logout', {
       method: 'POST',

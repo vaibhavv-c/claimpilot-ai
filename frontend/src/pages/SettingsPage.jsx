@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Download, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Trash2, Unlink } from 'lucide-react';
 import { ConfirmModal } from '../components/common/ConfirmModal';
 import { GoogleSignInButton, isGoogleClientConfigured } from '../components/common/GoogleSignInButton';
 import { useAuth } from '../context/AuthContext';
@@ -9,10 +9,16 @@ import { useToast } from '../context/ToastContext';
 import { api } from '../services/api';
 
 export function SettingsPage() {
-  const { user, updateProfile, linkGoogleAccount, logout } = useAuth();
+  const { user, updateProfile, linkGoogleAccount, unlinkGoogleAccount, logout } = useAuth();
   const [linkPassword, setLinkPassword] = useState('');
   const [linkError, setLinkError] = useState(null);
-  const [linkSuccess, setLinkSuccess] = useState(false);
+  const [linkConflict, setLinkConflict] = useState(false);
+  const [linkSuccess, setLinkSuccess] = useState('');
+  const [googleBtnKey, setGoogleBtnKey] = useState(0);
+  const [unlinkPassword, setUnlinkPassword] = useState('');
+  const [unlinkBusy, setUnlinkBusy] = useState(false);
+  const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
+  const [showSignOutSwitchConfirm, setShowSignOutSwitchConfirm] = useState(false);
   const { preference, setTheme } = useTheme();
   const { notify } = useToast();
   const navigate = useNavigate();
@@ -25,6 +31,9 @@ export function SettingsPage() {
   });
   const [saved, setSaved] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
+
+  const hasLocalPassword = user?.auth_provider !== 'google';
+  const canUnlinkGoogle = Boolean(user?.google_linked) && user?.auth_provider === 'both';
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -50,6 +59,29 @@ export function SettingsPage() {
     await api.deleteAccount();
     await logout();
     navigate('/');
+  };
+
+  const handleConfirmUnlink = async () => {
+    setShowUnlinkConfirm(false);
+    setLinkError(null);
+    setLinkSuccess('');
+    setUnlinkBusy(true);
+    try {
+      await unlinkGoogleAccount({ current_password: unlinkPassword });
+      setUnlinkPassword('');
+      setLinkSuccess('Google Sign-In has been disconnected. You can continue signing in with your email and password.');
+      notify('Google account disconnected');
+    } catch (err) {
+      setLinkError(err.message || 'Could not disconnect Google account.');
+    } finally {
+      setUnlinkBusy(false);
+    }
+  };
+
+  const handleConfirmSignOutToGoogle = async () => {
+    setShowSignOutSwitchConfirm(false);
+    await logout();
+    navigate('/login');
   };
 
   return (
@@ -84,28 +116,46 @@ export function SettingsPage() {
         </div>
       </form>
 
-      <div className="card stack-sm">
-        <h3 className="card-title">Connected Sign-In Methods</h3>
-        <div className="inline-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <div className="text-sm">
-            <strong>Email &amp; Password</strong> — <span className="text-muted">{user?.auth_provider === 'google' ? 'Not set (Google-only account)' : 'Enabled'}</span>
-          </div>
-          <span className={`badge ${user?.auth_provider === 'google' ? 'badge-neutral' : 'badge-success'}`}>
-            {user?.auth_provider === 'google' ? 'Google-only' : 'Active'}
-          </span>
+      <div className="card stack-md">
+        <div>
+          <h3 className="card-title">Connected Sign-In Methods</h3>
+          <p className="text-muted text-sm">Manage how you sign in to this ClaimPilot account.</p>
         </div>
-        <div className="inline-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <div className="text-sm">
-            <strong>Google Sign-In</strong> — <span className="text-muted">{user?.google_linked ? 'Linked to this account' : 'Not linked'}</span>
+
+        <div className="stack-sm">
+          <div className="card-subtle inline-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div className="text-sm">
+              <strong>Email &amp; Password</strong>
+              <div className="text-muted">
+                {hasLocalPassword
+                  ? `Password sign-in available for ${user?.email || 'your account'}`
+                  : `No local password configured (${user?.email || 'Google-only account'})`}
+              </div>
+            </div>
+            <span className={`badge ${hasLocalPassword ? 'badge-success' : 'badge-neutral'}`}>
+              {hasLocalPassword ? 'Available' : 'Not set'}
+            </span>
           </div>
-          <span className={`badge ${user?.google_linked ? 'badge-success' : 'badge-neutral'}`}>
-            {user?.google_linked ? 'Linked' : 'Not linked'}
-          </span>
+
+          <div className="card-subtle inline-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div className="text-sm">
+              <strong>Google Sign-In</strong>
+              <div className="text-muted">
+                {user?.google_linked
+                  ? 'Connected to this ClaimPilot account'
+                  : 'Not connected — link a Google account for one-click sign-in'}
+              </div>
+            </div>
+            <span className={`badge ${user?.google_linked ? 'badge-success' : 'badge-neutral'}`}>
+              {user?.google_linked ? 'Connected' : 'Not connected'}
+            </span>
+          </div>
         </div>
+
         {!user?.google_linked && isGoogleClientConfigured && (
-          <div className="mt-2 stack-sm" style={{ alignItems: 'flex-start', maxWidth: 380 }}>
+          <div className="stack-sm" style={{ alignItems: 'flex-start', maxWidth: 420 }}>
             <label className="field" style={{ width: '100%' }}>
-              <span className="field-label">Current password (required to link Google)</span>
+              <span className="field-label">Current password (required to connect Google)</span>
               <input
                 type="password"
                 className="input"
@@ -115,33 +165,140 @@ export function SettingsPage() {
                 onChange={(e) => {
                   setLinkPassword(e.target.value);
                   if (linkError) setLinkError(null);
+                  if (linkConflict) setLinkConflict(false);
                 }}
               />
             </label>
-            <GoogleSignInButton
-              text="continue_with"
-              label="Link Google Account"
-              onCredential={async (credential) => {
-                setLinkError(null);
-                setLinkSuccess(false);
-                if (!linkPassword.trim()) {
-                  setLinkError('Please enter your current password before linking a Google account.');
-                  return;
-                }
-                try {
-                  await linkGoogleAccount({ credential, current_password: linkPassword });
-                  setLinkPassword('');
-                  setLinkSuccess(true);
-                  notify('Google account linked successfully');
-                } catch (err) {
-                  setLinkError(err.message || 'Could not link Google account.');
-                }
-              }}
-              onError={(msg) => setLinkError(msg)}
-            />
+            <div className="inline-actions" style={{ flexWrap: 'wrap', gap: 8, width: '100%' }}>
+              <div style={{ flex: '1 1 240px' }}>
+                <GoogleSignInButton
+                  key={googleBtnKey}
+                  text="continue_with"
+                  label="Connect Google"
+                  onCredential={async (credential) => {
+                    setLinkError(null);
+                    setLinkConflict(false);
+                    setLinkSuccess('');
+                    if (!linkPassword.trim()) {
+                      setLinkError('Please enter your current password before connecting a Google account.');
+                      return;
+                    }
+                    try {
+                      await linkGoogleAccount({ credential, current_password: linkPassword });
+                      setLinkPassword('');
+                      setLinkSuccess('Google account connected. You can now sign in with Google or your password.');
+                      notify('Google account connected');
+                    } catch (err) {
+                      if (err.code === 'GOOGLE_ALREADY_LINKED') {
+                        setLinkConflict(true);
+                        setLinkError(null);
+                      } else {
+                        setLinkError(err.message || 'Could not connect Google account.');
+                      }
+                    }
+                  }}
+                  onError={(msg) => setLinkError(msg)}
+                />
+              </div>
+              {(linkPassword || linkError || linkConflict) && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setLinkPassword('');
+                    setLinkError(null);
+                    setLinkConflict(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </div>
         )}
-        {linkSuccess && <div className="text-sm" style={{ color: 'var(--success-text)' }}>Google account linked. You can now sign in with Google or your password.</div>}
+
+        {linkConflict && (
+          <div className="card-subtle stack-sm" style={{ borderColor: 'var(--warning-border)', background: 'var(--warning-bg)' }} role="alert">
+            <div className="inline-actions" style={{ gap: 8 }}>
+              <AlertTriangle size={18} color="var(--warning-text)" aria-hidden="true" />
+              <strong style={{ color: 'var(--warning-text)' }}>This Google account is already connected</strong>
+            </div>
+            <p className="text-sm">
+              This Google account is associated with another ClaimPilot account. To access that account, sign out and continue with Google. Your current account and its saved data have not been changed.
+            </p>
+            <div className="inline-actions" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setLinkConflict(false);
+                  setGoogleBtnKey((k) => k + 1);
+                }}
+              >
+                Choose another Google account
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setLinkConflict(false);
+                  setLinkPassword('');
+                }}
+              >
+                Continue with my current account
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowSignOutSwitchConfirm(true)}
+              >
+                Sign out and sign in with Google
+              </button>
+            </div>
+          </div>
+        )}
+
+        {user?.google_linked && (
+          canUnlinkGoogle ? (
+            <div className="stack-sm" style={{ maxWidth: 420 }}>
+              <label className="field">
+                <span className="field-label">Current password (required to disconnect Google)</span>
+                <input
+                  type="password"
+                  className="input"
+                  autoComplete="current-password"
+                  placeholder="Enter your current password"
+                  value={unlinkPassword}
+                  onChange={(e) => {
+                    setUnlinkPassword(e.target.value);
+                    if (linkError) setLinkError(null);
+                  }}
+                />
+              </label>
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={unlinkBusy || !unlinkPassword.trim()}
+                  onClick={() => setShowUnlinkConfirm(true)}
+                >
+                  <Unlink size={14} aria-hidden="true" />
+                  <span>{unlinkBusy ? 'Disconnecting...' : 'Disconnect Google'}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-muted text-sm">
+              Google Sign-In is your only sign-in method on this account, so it cannot be disconnected.
+            </p>
+          )
+        )}
+
+        {linkSuccess && (
+          <div className="text-sm" style={{ color: 'var(--success-text)' }} role="status">
+            {linkSuccess}
+          </div>
+        )}
         {linkError && <div className="alert alert-error text-sm" role="alert">{linkError}</div>}
       </div>
 
@@ -157,6 +314,24 @@ export function SettingsPage() {
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        open={showUnlinkConfirm}
+        title="Disconnect Google Sign-In?"
+        message="You will still be able to sign in with your email and password, and all your products, claims, and documents will remain intact."
+        confirmLabel="Disconnect Google"
+        onConfirm={handleConfirmUnlink}
+        onCancel={() => setShowUnlinkConfirm(false)}
+      />
+
+      <ConfirmModal
+        open={showSignOutSwitchConfirm}
+        title="Sign out to switch accounts?"
+        message="Signing out ends your current session so you can sign in with that Google account. Your current account and saved data remain unchanged."
+        confirmLabel="Sign out"
+        onConfirm={handleConfirmSignOutToGoogle}
+        onCancel={() => setShowSignOutSwitchConfirm(false)}
+      />
 
       <ConfirmModal
         open={showDelete}

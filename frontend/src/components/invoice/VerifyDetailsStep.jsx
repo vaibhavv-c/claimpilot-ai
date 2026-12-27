@@ -380,7 +380,6 @@ export function VerifyDetailsStep() {
                 value={correctedInvoice.extended_warranty_info}
                 onChange={(e) => updateInvoiceField('extended_warranty_info', e.target.value)}
                 placeholder="e.g., OneAssist / AppleCare+ / Samsung Care+"
-                showBar={false}
               />
             </div>
           </div>

@@ -294,3 +294,81 @@ def test_alembic_migration_0002_runs_cleanly():
         assert result == "upgraded"
         # Idempotent second run
         assert run_safe_migrations(database_url=url, create_backup=False) == "upgraded"
+
+
+def test_safe_google_unlinking_and_last_method_protection():
+    with tempfile.TemporaryDirectory() as tmp:
+        app, _ = _make_app(tmp)
+        with TestClient(app) as client:
+            # 1. Google-only user CANNOT unlink their only sign-in method
+            with patch(
+                "app.services.google_auth_service.id_token.verify_oauth2_token",
+                return_value=_fake_claims(sub="sub-only", email="gonly@example.com"),
+            ):
+                g_reg = client.post("/api/auth/google", json={"credential": "tok-" + "g" * 30})
+                assert g_reg.status_code == 200
+                g_csrf = g_reg.json()["csrf_token"]
+                blocked = client.post(
+                    "/api/auth/google/unlink",
+                    headers={"X-CSRF-Token": g_csrf},
+                    json={"current_password": "Password123"},
+                )
+                assert blocked.status_code == 409
+                assert blocked.json()["error"]["code"] == "CANNOT_UNLINK_LAST_METHOD"
+                assert client.post("/api/auth/logout", headers={"X-CSRF-Token": g_csrf}).status_code == 200
+
+            # 2. Local user links Google, adds a product, then safely unlinks with password
+            reg = client.post(
+                "/api/auth/register",
+                json={
+                    "full_name": "Dual User",
+                    "email": "dual@example.com",
+                    "password": "Password123",
+                    "confirm_password": "Password123",
+                    "country": "India",
+                    "privacy_acknowledged": True,
+                },
+            )
+            assert reg.status_code == 201
+            csrf = reg.json()["csrf_token"]
+            uid = reg.json()["id"]
+
+            prod = client.post(
+                "/api/products",
+                headers={"X-CSRF-Token": csrf},
+                json={"product_name": "LG OLED", "brand": "LG"},
+            )
+            assert prod.status_code == 201
+
+            with patch(
+                "app.services.google_auth_service.id_token.verify_oauth2_token",
+                return_value=_fake_claims(sub="sub-dual", email="dual@example.com"),
+            ):
+                linked = client.post(
+                    "/api/auth/google/link",
+                    headers={"X-CSRF-Token": csrf},
+                    json={"credential": "tok-" + "l" * 30, "current_password": "Password123"},
+                )
+                assert linked.status_code == 200
+                assert linked.json()["auth_provider"] == "both"
+
+            # Wrong password rejected
+            bad_unlink = client.post(
+                "/api/auth/google/unlink",
+                headers={"X-CSRF-Token": csrf},
+                json={"current_password": "WrongPassword1"},
+            )
+            assert bad_unlink.status_code == 401
+            assert bad_unlink.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+            # Correct password unlinks cleanly while preserving user ID and product
+            unlinked = client.post(
+                "/api/auth/google/unlink",
+                headers={"X-CSRF-Token": csrf},
+                json={"current_password": "Password123"},
+            )
+            assert unlinked.status_code == 200
+            assert unlinked.json()["id"] == uid
+            assert unlinked.json()["auth_provider"] == "local"
+            assert unlinked.json()["google_linked"] is False
+            assert len(client.get("/api/products").json()) == 1

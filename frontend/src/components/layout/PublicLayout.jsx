@@ -76,9 +76,18 @@ export function PublicLayout({ children }) {
         menuBtnRef.current?.focus();
       }
     };
+    const onResize = () => {
+      if (isLanding && window.innerWidth > 820) {
+        setDrawerOpen(false);
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [drawerOpen]);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [drawerOpen, isLanding]);
 
   const handleSectionClick = (e, id) => {
     e.preventDefault();
@@ -95,7 +104,7 @@ export function PublicLayout({ children }) {
   };
 
   return (
-    <div className="public-shell">
+    <div className={`public-shell ${isLanding ? 'pub-home-shell' : ''}`.trim()}>
       <a href="#main-content" className="skip-link">Skip to content</a>
 
       <header className={`public-nav ${scrolled ? 'scrolled' : ''}`}>

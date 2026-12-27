@@ -909,6 +909,13 @@
   }
 }
 
+@media (min-width: 821px) {
+  .pub-home-shell .pub-drawer,
+  .pub-home-shell .pub-drawer-backdrop {
+    display: none;
+  }
+}
+
 @media (max-width: 820px) {
   .public-nav-center,
   .pub-hide-mobile {

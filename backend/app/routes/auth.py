@@ -18,6 +18,7 @@ from app.exceptions import AppError
 from app.schemas.v2 import (
     GoogleAuthRequest,
     GoogleLinkRequest,
+    GoogleUnlinkRequest,
     LoginRequest,
     ProfileUpdateRequest,
     RegisterRequest,
@@ -253,6 +254,46 @@ def link_google_account(
         user.auth_provider = "both"
     else:
         user.auth_provider = "google"
+    db.commit()
+    db.refresh(user)
+    return _serialize_user(user, csrf_token=sess.csrf_token)
+
+
+@router.post("/google/unlink", response_model=UserProfileResponse)
+def unlink_google_account(
+    request: Request,
+    payload: GoogleUnlinkRequest,
+    pair: Tuple[User, AuthSession] = Depends(get_current_session),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    rate_limiter: InMemoryRateLimiter = Depends(get_rate_limiter),
+) -> UserProfileResponse:
+    """Safely disconnect Google Sign-In after verifying a local password fallback exists and matches."""
+    rate_limiter.check(get_client_key(request, "auth_google_unlink"), settings.rate_limit_auth_per_minute)
+    user, sess = pair
+
+    if not user.google_sub:
+        raise AppError(409, "GOOGLE_NOT_LINKED", "No Google account is currently connected to this account.", retryable=False)
+
+    has_local_password = not str(user.password_hash or "").startswith("!google-only!")
+    if not has_local_password:
+        raise AppError(
+            409,
+            "CANNOT_UNLINK_LAST_METHOD",
+            "You cannot disconnect Google because this account has no password sign-in configured.",
+            retryable=False,
+        )
+
+    if not verify_password(user.password_hash, payload.current_password):
+        raise AppError(
+            401,
+            "INVALID_CREDENTIALS",
+            "Your current password is incorrect. Please re-enter it to disconnect Google.",
+            retryable=False,
+        )
+
+    user.google_sub = None
+    user.auth_provider = "local"
     db.commit()
     db.refresh(user)
     return _serialize_user(user, csrf_token=sess.csrf_token)

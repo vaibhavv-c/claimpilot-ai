@@ -1,7 +1,6 @@
 /**
- * Reusable text input / textarea with live, theme-aware character counter (`0 / MAX`)
- * and subtle progress bar for multiline fields.
- * Colour states: 0-79% muted, 80-94% subtle warning, 95-99% strong warning, 100% limit reached.
+ * Reusable text input / textarea with live, theme-aware numerical character counter (`current / MAX`).
+ * Colour states: 0-79% muted, 80-99% subtle warning, 100% limit reached.
  */
 export function IssueTextarea({
   id,
@@ -19,27 +18,19 @@ export function IssueTextarea({
   ariaLabel,
   error = null,
   hint = null,
-  showBar = undefined,
 }) {
   const safeVal = String(value ?? '');
   const count = safeVal.length;
   const pct = maxLength > 0 ? Math.min(100, Math.round((count / maxLength) * 100)) : 0;
-  const renderBar = showBar !== undefined ? showBar : as !== 'input';
   const counterId = id ? `${id}-counter` : undefined;
   const errorId = id && error ? `${id}-error` : undefined;
   const describedBy = [counterId, errorId].filter(Boolean).join(' ') || undefined;
 
   let toneColor = 'var(--text-muted)';
-  let barColor = 'var(--border-strong)';
   if (pct >= 100) {
     toneColor = 'var(--error-text)';
-    barColor = 'var(--error)';
-  } else if (pct >= 95) {
-    toneColor = 'var(--warning-text)';
-    barColor = 'var(--error)';
   } else if (pct >= 80) {
     toneColor = 'var(--warning-text)';
-    barColor = 'var(--warning)';
   }
 
   const handleChange = (e) => {
@@ -56,7 +47,7 @@ export function IssueTextarea({
   const invalidStyle = error ? { borderColor: 'var(--error)', boxShadow: '0 0 0 1px var(--error)' } : undefined;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
       {as === 'input' ? (
         <input
           id={id}
@@ -92,32 +83,12 @@ export function IssueTextarea({
           style={invalidStyle}
         />
       )}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        {renderBar ? (
-          <div
-            aria-hidden="true"
-            style={{
-              flex: 1,
-              height: 3,
-              borderRadius: 999,
-              background: 'var(--border-subtle)',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                width: `${pct}%`,
-                height: '100%',
-                background: barColor,
-                transition: 'width 140ms ease, background-color 140ms ease',
-              }}
-            />
-          </div>
-        ) : (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: hint ? 'space-between' : 'flex-end', gap: 10 }}>
+        {hint ? (
           <span className="text-muted" style={{ fontSize: '0.76rem', flex: 1 }}>
-            {hint || ''}
+            {hint}
           </span>
-        )}
+        ) : null}
         <span
           id={counterId}
           className="text-sm"

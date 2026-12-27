@@ -86,6 +86,10 @@ class GoogleLinkRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
 
 
+class GoogleUnlinkRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+
+
 class UserProfileResponse(BaseModel):
     id: str
     full_name: str
