@@ -29,6 +29,7 @@ class Settings(BaseModel):
     gemini_api_key: str = Field(default="")
     gemini_model: str = Field(default="gemini-3.5-flash-lite")
     gemini_fallback_model: str = Field(default="gemini-2.5-flash-lite")
+    google_client_id: str = Field(default="")
     tavily_api_key: str = Field(default="")
     allowed_origins: List[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -90,6 +91,10 @@ class Settings(BaseModel):
     def tavily_configured(self) -> bool:
         return bool(self.tavily_api_key.strip())
 
+    @property
+    def google_auth_configured(self) -> bool:
+        return bool(self.google_client_id.strip())
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -101,6 +106,7 @@ def get_settings() -> Settings:
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite",
         gemini_fallback_model=os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite").strip() or "gemini-2.5-flash-lite",
+        google_client_id=os.getenv("GOOGLE_CLIENT_ID", "").strip(),
         tavily_api_key=os.getenv("TAVILY_API_KEY", "").strip(),
         allowed_origins=_parse_origins(os.getenv("ALLOWED_ORIGINS")),
         claim_ttl_minutes=int(ttl_raw) if ttl_raw.isdigit() else 120,

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Circle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Logo } from '../components/common/Logo';
 import { ThemeToggle } from '../components/common/ThemeToggle';
+import { GoogleSignInButton, isGoogleClientConfigured } from '../components/common/GoogleSignInButton';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
@@ -21,7 +22,7 @@ function getStrength(pw) {
 
 export function RegisterPage() {
   useDocumentMeta({ title: 'Create account', description: 'Register for ClaimPilot AI.', noindex: true });
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
   const { resolved } = useTheme();
   const navigate = useNavigate();
 
@@ -213,6 +214,40 @@ export function RegisterPage() {
         <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
           {submitting ? <><Loader2 size={16} style={{ animation: 'spin 0.9s linear infinite' }} /> Creating...</> : 'Create account'}
         </button>
+
+        {isGoogleClientConfigured && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+              <span style={{ flex: 1, height: 1, background: 'var(--border)' }} aria-hidden="true" />
+              <span>or</span>
+              <span style={{ flex: 1, height: 1, background: 'var(--border)' }} aria-hidden="true" />
+            </div>
+            <GoogleSignInButton
+              text="signup_with"
+              disabled={submitting}
+              onCredential={async (credential) => {
+                setError(null);
+                setSubmitting(true);
+                try {
+                  await loginWithGoogle({
+                    credential,
+                    remember_me: false,
+                    privacy_acknowledged: true,
+                  });
+                  navigate('/dashboard');
+                } catch (err) {
+                  setError(err.message || 'Google sign-up failed.');
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              onError={(msg) => setError(msg)}
+            />
+            <p className="text-muted" style={{ fontSize: '0.75rem', textAlign: 'center' }}>
+              By continuing with Google, you acknowledge our <Link to="/privacy" style={{ textDecoration: 'underline' }}>Privacy Policy</Link>.
+            </p>
+          </>
+        )}
 
         <div className="text-sm text-muted" style={{ textAlign: 'center' }}>
           Already have an account? <Link to="/login" style={{ fontWeight: 600, color: 'var(--accent-secondary-text)' }}>Sign in</Link>

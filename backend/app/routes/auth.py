@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Tuple
 
@@ -14,7 +15,15 @@ from app.db.database import get_db
 from app.db.models import AuthSession, Claim, Document, Product, Reminder, User
 from app.dependencies import get_app_settings, get_rate_limiter
 from app.exceptions import AppError
-from app.schemas.v2 import LoginRequest, ProfileUpdateRequest, RegisterRequest, UserProfileResponse
+from app.schemas.v2 import (
+    GoogleAuthRequest,
+    GoogleLinkRequest,
+    LoginRequest,
+    ProfileUpdateRequest,
+    RegisterRequest,
+    UserProfileResponse,
+)
+from app.services.google_auth_service import verify_google_id_token
 from app.utils.rate_limit import InMemoryRateLimiter, get_client_key
 from app.utils.security import delete_private_file, generate_session_tokens, hash_password, verify_password
 
@@ -32,6 +41,10 @@ def _serialize_user(user: User, csrf_token: str | None = None) -> UserProfileRes
         email=user.email,
         phone=user.phone,
         country=user.country,
+        auth_provider=getattr(user, "auth_provider", "local") or "local",
+        google_linked=bool(getattr(user, "google_sub", None)),
+        email_verified=bool(getattr(user, "email_verified", False)),
+        avatar_url=getattr(user, "avatar_url", None),
         theme_preference=user.theme_preference if user.theme_preference in {"light", "dark", "system"} else "system",
         notification_preferences=prefs,
         csrf_token=csrf_token,
@@ -132,6 +145,117 @@ def login(
 
     csrf = _create_session_cookie(response, db, user, settings, remember_me=payload.remember_me)
     return _serialize_user(user, csrf_token=csrf)
+
+
+@router.get("/google/status")
+def google_auth_status(settings: Settings = Depends(get_app_settings)) -> dict:
+    return {"configured": settings.google_auth_configured}
+
+
+@router.post("/google", response_model=UserProfileResponse)
+def google_sign_in(
+    request: Request,
+    response: Response,
+    payload: GoogleAuthRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    rate_limiter: InMemoryRateLimiter = Depends(get_rate_limiter),
+) -> UserProfileResponse:
+    rate_limiter.check(get_client_key(request, "auth_google"), settings.rate_limit_auth_per_minute)
+    identity = verify_google_id_token(payload.credential, settings)
+
+    # 1. Existing Google-linked user (always matched by immutable Google `sub`)
+    user = db.execute(select(User).where(User.google_sub == identity.sub)).scalar_one_or_none()
+    if user is not None:
+        if identity.picture and not user.avatar_url:
+            user.avatar_url = identity.picture
+        if identity.email_verified and not user.email_verified:
+            user.email_verified = True
+        csrf = _create_session_cookie(response, db, user, settings, remember_me=payload.remember_me)
+        return _serialize_user(user, csrf_token=csrf)
+
+    # 2. Prevent silent account merging / takeover when email matches an unlinked local account
+    existing_email = db.execute(select(User).where(User.email == identity.email)).scalar_one_or_none()
+    if existing_email is not None:
+        raise AppError(
+            409,
+            "GOOGLE_EMAIL_CONFLICT",
+            "An account with this email already exists. Please sign in with your password and link Google in Settings.",
+            retryable=False,
+        )
+
+    # 3. Create new Google-only account with an unusable sentinel password hash
+    if not payload.privacy_acknowledged:
+        raise AppError(
+            400,
+            "PRIVACY_REQUIRED",
+            "Please acknowledge the privacy information before creating an account.",
+        )
+
+    user = User(
+        full_name=identity.name,
+        email=identity.email,
+        password_hash=f"!google-only!{secrets.token_urlsafe(24)}",
+        auth_provider="google",
+        google_sub=identity.sub,
+        email_verified=True,
+        avatar_url=identity.picture,
+        country="India",
+        theme_preference="system",
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    csrf = _create_session_cookie(response, db, user, settings, remember_me=payload.remember_me)
+    return _serialize_user(user, csrf_token=csrf)
+
+
+@router.post("/google/link", response_model=UserProfileResponse)
+def link_google_account(
+    request: Request,
+    payload: GoogleLinkRequest,
+    pair: Tuple[User, AuthSession] = Depends(get_current_session),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    rate_limiter: InMemoryRateLimiter = Depends(get_rate_limiter),
+) -> UserProfileResponse:
+    """Link a verified Google identity to the currently authenticated account (requires session, CSRF, and password reauthentication)."""
+    rate_limiter.check(get_client_key(request, "auth_google_link"), settings.rate_limit_auth_per_minute)
+    user, sess = pair
+
+    # Require recent password reauthentication for accounts with a local password
+    has_local_password = not str(user.password_hash or "").startswith("!google-only!")
+    if has_local_password and not verify_password(user.password_hash, payload.current_password):
+        raise AppError(
+            401,
+            "INVALID_CREDENTIALS",
+            "Your current password is incorrect. Please re-enter it to link your Google account.",
+            retryable=False,
+        )
+
+    identity = verify_google_id_token(payload.credential, settings)
+
+    taken = db.execute(select(User).where(User.google_sub == identity.sub)).scalar_one_or_none()
+    if taken is not None and taken.id != user.id:
+        raise AppError(
+            409,
+            "GOOGLE_ALREADY_LINKED",
+            "This Google account is already linked to a different ClaimPilot account.",
+            retryable=False,
+        )
+
+    user.google_sub = identity.sub
+    user.email_verified = user.email_verified or identity.email_verified
+    if identity.picture and not user.avatar_url:
+        user.avatar_url = identity.picture
+    if has_local_password:
+        user.auth_provider = "both"
+    else:
+        user.auth_provider = "google"
+    db.commit()
+    db.refresh(user)
+    return _serialize_user(user, csrf_token=sess.csrf_token)
 
 
 @router.post("/logout")

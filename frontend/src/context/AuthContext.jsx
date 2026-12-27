@@ -127,6 +127,32 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
+  const loginWithGoogle = useCallback(
+    async ({ credential, remember_me = false, privacy_acknowledged = true }) => {
+      const seq = ++authSeqRef.current;
+      const me = await api.googleAuth({ credential, remember_me, privacy_acknowledged });
+      if (seq !== authSeqRef.current) return me;
+      setCsrfToken(me.csrf_token);
+      setUser(me);
+      wasAuthenticatedRef.current = true;
+      sessionEndedNotifiedRef.current = false;
+      setSessionMessage(null);
+      if (me.theme_preference) setTheme(me.theme_preference);
+      broadcastAuthEvent('login');
+      return me;
+    },
+    [setTheme]
+  );
+
+  const linkGoogleAccount = useCallback(async ({ credential, current_password }) => {
+    const seq = ++authSeqRef.current;
+    const updated = await api.linkGoogleAccount({ credential, current_password });
+    if (seq !== authSeqRef.current) return updated;
+    setCsrfToken(updated.csrf_token);
+    setUser(updated);
+    return updated;
+  }, []);
+
   const logout = useCallback(async () => {
     // Snapshot CSRF so server-side session revocation passes CSRF verification
     // while local auth state is cleared and pending requests are aborted immediately.
@@ -167,6 +193,8 @@ export function AuthProvider({ children }) {
         clearSessionMessage,
         login,
         register,
+        loginWithGoogle,
+        linkGoogleAccount,
         logout,
         updateProfile,
         refreshUser: () => hydrateSession({ silent: true }),

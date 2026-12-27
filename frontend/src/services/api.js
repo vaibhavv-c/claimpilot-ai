@@ -14,6 +14,8 @@ const _pendingAuthControllers = new Set();
 const AUTH_ENTRY_PATHS = new Set([
   '/api/auth/login',
   '/api/auth/register',
+  '/api/auth/google',
+  '/api/auth/google/status',
   '/api/auth/logout',
   '/api/auth/me',
 ]);
@@ -144,6 +146,9 @@ export const api = {
   // Auth
   register: (payload) => request('/api/auth/register', { method: 'POST', body: payload }),
   login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
+  getGoogleAuthStatus: () => request('/api/auth/google/status', { timeoutMs: 8000 }),
+  googleAuth: (payload) => request('/api/auth/google', { method: 'POST', body: payload }),
+  linkGoogleAccount: (payload) => request('/api/auth/google/link', { method: 'POST', body: payload }),
   logout: (csrfOverride = null) =>
     request('/api/auth/logout', {
       method: 'POST',

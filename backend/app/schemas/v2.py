@@ -75,12 +75,27 @@ class LoginRequest(BaseModel):
         return _normalize_email(v)
 
 
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096)
+    remember_me: bool = False
+    privacy_acknowledged: bool = True
+
+
+class GoogleLinkRequest(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096)
+    current_password: str = Field(min_length=1, max_length=128)
+
+
 class UserProfileResponse(BaseModel):
     id: str
     full_name: str
     email: str
     phone: Optional[str] = None
     country: str = "India"
+    auth_provider: str = "local"
+    google_linked: bool = False
+    email_verified: bool = False
+    avatar_url: Optional[str] = None
     theme_preference: ThemePreference = "system"
     notification_preferences: Dict[str, bool] = Field(default_factory=dict)
     csrf_token: Optional[str] = None

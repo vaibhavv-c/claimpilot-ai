@@ -2,13 +2,17 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Download, Trash2 } from 'lucide-react';
 import { ConfirmModal } from '../components/common/ConfirmModal';
+import { GoogleSignInButton, isGoogleClientConfigured } from '../components/common/GoogleSignInButton';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../services/api';
 
 export function SettingsPage() {
-  const { user, updateProfile, logout } = useAuth();
+  const { user, updateProfile, linkGoogleAccount, logout } = useAuth();
+  const [linkPassword, setLinkPassword] = useState('');
+  const [linkError, setLinkError] = useState(null);
+  const [linkSuccess, setLinkSuccess] = useState(false);
   const { preference, setTheme } = useTheme();
   const { notify } = useToast();
   const navigate = useNavigate();
@@ -79,6 +83,67 @@ export function SettingsPage() {
           {saved && <span className="badge badge-success"><CheckCircle2 size={13} /> Saved</span>}
         </div>
       </form>
+
+      <div className="card stack-sm">
+        <h3 className="card-title">Connected Sign-In Methods</h3>
+        <div className="inline-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <div className="text-sm">
+            <strong>Email &amp; Password</strong> — <span className="text-muted">{user?.auth_provider === 'google' ? 'Not set (Google-only account)' : 'Enabled'}</span>
+          </div>
+          <span className={`badge ${user?.auth_provider === 'google' ? 'badge-neutral' : 'badge-success'}`}>
+            {user?.auth_provider === 'google' ? 'Google-only' : 'Active'}
+          </span>
+        </div>
+        <div className="inline-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <div className="text-sm">
+            <strong>Google Sign-In</strong> — <span className="text-muted">{user?.google_linked ? 'Linked to this account' : 'Not linked'}</span>
+          </div>
+          <span className={`badge ${user?.google_linked ? 'badge-success' : 'badge-neutral'}`}>
+            {user?.google_linked ? 'Linked' : 'Not linked'}
+          </span>
+        </div>
+        {!user?.google_linked && isGoogleClientConfigured && (
+          <div className="mt-2 stack-sm" style={{ alignItems: 'flex-start', maxWidth: 380 }}>
+            <label className="field" style={{ width: '100%' }}>
+              <span className="field-label">Current password (required to link Google)</span>
+              <input
+                type="password"
+                className="input"
+                autoComplete="current-password"
+                placeholder="Enter your current password"
+                value={linkPassword}
+                onChange={(e) => {
+                  setLinkPassword(e.target.value);
+                  if (linkError) setLinkError(null);
+                }}
+              />
+            </label>
+            <GoogleSignInButton
+              text="continue_with"
+              label="Link Google Account"
+              onCredential={async (credential) => {
+                setLinkError(null);
+                setLinkSuccess(false);
+                if (!linkPassword.trim()) {
+                  setLinkError('Please enter your current password before linking a Google account.');
+                  return;
+                }
+                try {
+                  await linkGoogleAccount({ credential, current_password: linkPassword });
+                  setLinkPassword('');
+                  setLinkSuccess(true);
+                  notify('Google account linked successfully');
+                } catch (err) {
+                  setLinkError(err.message || 'Could not link Google account.');
+                }
+              }}
+              onError={(msg) => setLinkError(msg)}
+            />
+          </div>
+        )}
+        {linkSuccess && <div className="text-sm" style={{ color: 'var(--success-text)' }}>Google account linked. You can now sign in with Google or your password.</div>}
+        {linkError && <div className="alert alert-error text-sm" role="alert">{linkError}</div>}
+      </div>
 
       <div className="card stack-sm">
         <h3 className="card-title">Data Privacy &amp; Account Control</h3>

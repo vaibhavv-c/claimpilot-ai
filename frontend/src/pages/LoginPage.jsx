@@ -3,13 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Logo } from '../components/common/Logo';
 import { ThemeToggle } from '../components/common/ThemeToggle';
+import { GoogleSignInButton, isGoogleClientConfigured } from '../components/common/GoogleSignInButton';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 export function LoginPage() {
   useDocumentMeta({ title: 'Sign in', description: 'Sign in to ClaimPilot AI.', noindex: true });
-  const { login, sessionMessage, clearSessionMessage } = useAuth();
+  const { login, loginWithGoogle, sessionMessage, clearSessionMessage } = useAuth();
   const { resolved } = useTheme();
   const navigate = useNavigate();
 
@@ -119,6 +120,34 @@ export function LoginPage() {
         <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
           {submitting ? <><Loader2 size={16} style={{ animation: 'spin 0.9s linear infinite' }} /> Signing in...</> : 'Sign in'}
         </button>
+
+        {isGoogleClientConfigured && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+              <span style={{ flex: 1, height: 1, background: 'var(--border)' }} aria-hidden="true" />
+              <span>or</span>
+              <span style={{ flex: 1, height: 1, background: 'var(--border)' }} aria-hidden="true" />
+            </div>
+            <GoogleSignInButton
+              text="continue_with"
+              disabled={submitting}
+              onCredential={async (credential) => {
+                setError(null);
+                clearSessionMessage();
+                setSubmitting(true);
+                try {
+                  await loginWithGoogle({ credential, remember_me: rememberMe });
+                  navigate('/dashboard');
+                } catch (err) {
+                  setError(err.message || 'Google sign-in failed.');
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              onError={(msg) => setError(msg)}
+            />
+          </>
+        )}
 
         <div className="stack-sm text-sm text-muted" style={{ textAlign: 'center', marginTop: 4 }}>
           <div>No account? <Link to="/register" style={{ fontWeight: 600, color: 'var(--accent-secondary-text)' }}>Create account</Link></div>
