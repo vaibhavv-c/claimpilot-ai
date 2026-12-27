@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Logo } from '../components/common/Logo';
@@ -20,18 +20,31 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [slowHint, setSlowHint] = useState(false);
+
+  // Prefetch dashboard bundle while user is on login page to eliminate post-login waterfall
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      import('./UserDashboardPage').catch(() => {});
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+    setSlowHint(false);
     clearSessionMessage();
     setSubmitting(true);
+    const hintTimer = window.setTimeout(() => setSlowHint(true), 2500);
     try {
       await login({ email: email.trim(), password, remember_me: rememberMe });
       navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Incorrect email or password.');
     } finally {
+      window.clearTimeout(hintTimer);
+      setSlowHint(false);
       setSubmitting(false);
     }
   };
@@ -120,6 +133,12 @@ export function LoginPage() {
         <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
           {submitting ? <><Loader2 size={16} style={{ animation: 'spin 0.9s linear infinite' }} /> Signing in...</> : 'Sign in'}
         </button>
+
+        {slowHint && submitting && (
+          <p className="text-muted text-sm" role="status" style={{ textAlign: 'center', marginTop: -4 }}>
+            Connecting to the server — free-tier cold starts can take a few extra seconds…
+          </p>
+        )}
 
         {isGoogleClientConfigured && (
           <>

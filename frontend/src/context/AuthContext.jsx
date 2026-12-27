@@ -17,12 +17,18 @@ export function AuthProvider({ children }) {
   const wasAuthenticatedRef = useRef(false);
   const lastRevalidateRef = useRef(0);
   const sessionEndedNotifiedRef = useRef(false);
+  const hydrateInFlightRef = useRef(null);
 
   const clearLocalSession = useCallback(({ showEndedMessage = false } = {}) => {
     authSeqRef.current += 1;
+    hydrateInFlightRef.current = null;
     bumpAuthEpoch(); // abort pending authenticated requests and invalidate stale epochs
     setCsrfToken(null);
     setUser(null);
+    // Notify same-tab contexts (e.g. ClaimContext) to wipe stale user-scoped workflow state
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('cp_local_auth_reset'));
+    }
     if (showEndedMessage && wasAuthenticatedRef.current && !sessionEndedNotifiedRef.current) {
       sessionEndedNotifiedRef.current = true;
       setSessionMessage(SESSION_ENDED_MESSAGE);
@@ -30,30 +36,38 @@ export function AuthProvider({ children }) {
     wasAuthenticatedRef.current = false;
   }, []);
 
-  const hydrateSession = useCallback(async ({ silent = false } = {}) => {
+  const hydrateSession = useCallback(({ silent = false } = {}) => {
+    if (hydrateInFlightRef.current) return hydrateInFlightRef.current;
     const seq = ++authSeqRef.current;
-    try {
-      const me = await api.getMe();
-      if (seq !== authSeqRef.current) return null;
-      setCsrfToken(me.csrf_token);
-      setUser(me);
-      wasAuthenticatedRef.current = true;
-      sessionEndedNotifiedRef.current = false;
-      setSessionMessage(null);
-      if (me.theme_preference) {
-        setTheme(me.theme_preference);
+    const promise = (async () => {
+      try {
+        const me = await api.getMe();
+        if (seq !== authSeqRef.current) return null;
+        setCsrfToken(me.csrf_token);
+        setUser(me);
+        wasAuthenticatedRef.current = true;
+        sessionEndedNotifiedRef.current = false;
+        setSessionMessage(null);
+        if (me.theme_preference) {
+          setTheme(me.theme_preference);
+        }
+        return me;
+      } catch {
+        if (seq !== authSeqRef.current) return null;
+        const shouldNotify = silent && wasAuthenticatedRef.current;
+        clearLocalSession({ showEndedMessage: shouldNotify });
+        return null;
+      } finally {
+        if (hydrateInFlightRef.current === promise) {
+          hydrateInFlightRef.current = null;
+        }
+        if (seq === authSeqRef.current) {
+          setChecking(false);
+        }
       }
-      return me;
-    } catch {
-      if (seq !== authSeqRef.current) return null;
-      const shouldNotify = silent && wasAuthenticatedRef.current;
-      clearLocalSession({ showEndedMessage: shouldNotify });
-      return null;
-    } finally {
-      if (seq === authSeqRef.current) {
-        setChecking(false);
-      }
-    }
+    })();
+    hydrateInFlightRef.current = promise;
+    return promise;
   }, [clearLocalSession, setTheme]);
 
   // Initial session hydration

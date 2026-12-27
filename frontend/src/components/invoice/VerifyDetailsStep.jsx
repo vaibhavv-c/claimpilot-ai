@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Layers } from 'lucide-react';
 import { useClaim } from '../../context/ClaimContext';
+import { IssueTextarea } from '../common/IssueTextarea';
 
 export function VerifyDetailsStep() {
   const {
@@ -16,6 +17,7 @@ export function VerifyDetailsStep() {
   } = useClaim();
 
   const [validationError, setValidationError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const candidates = extractionMeta?.product_candidates || [];
   const fieldStatusMap = {};
@@ -42,17 +44,23 @@ export function VerifyDetailsStep() {
   };
 
   const handleContinue = () => {
+    const nextErrors = {};
     if (!correctedInvoice.product_name.trim() && !correctedInvoice.brand.trim()) {
-      setValidationError(
-        'Please provide at least the product name or brand — or leave it blank to see the agent pause and ask a targeted clarification question.'
-      );
+      nextErrors.product_name = 'Enter the product name or brand before continuing.';
+      nextErrors.brand = 'Or enter the manufacturer/brand name.';
+      setFieldErrors(nextErrors);
+      setValidationError('Please provide at least the product name or brand before continuing to describe the issue.');
+      window.setTimeout(() => document.getElementById('verify-product-name')?.focus(), 40);
       return;
     }
     if (
       correctedInvoice.purchase_date.trim() &&
       !/^\d{4}-\d{2}-\d{2}$/.test(correctedInvoice.purchase_date.trim())
     ) {
+      nextErrors.purchase_date = 'Use YYYY-MM-DD format.';
+      setFieldErrors(nextErrors);
       setValidationError('Purchase date must use YYYY-MM-DD format (or leave blank if unavailable).');
+      window.setTimeout(() => document.getElementById('verify-purchase-date')?.focus(), 40);
       return;
     }
     if (
@@ -60,9 +68,13 @@ export function VerifyDetailsStep() {
       (Number.isNaN(Number(correctedInvoice.purchase_price)) ||
         Number(correctedInvoice.purchase_price) < 0)
     ) {
+      nextErrors.purchase_price = 'Enter a non-negative number.';
+      setFieldErrors(nextErrors);
       setValidationError('Purchase price must be a valid non-negative number (or leave blank).');
+      window.setTimeout(() => document.getElementById('verify-purchase-price')?.focus(), 40);
       return;
     }
+    setFieldErrors({});
     setValidationError(null);
     setStep(3);
   };
@@ -146,12 +158,22 @@ export function VerifyDetailsStep() {
               {statusBadge('product_name')}
             </span>
             <input
+              id="verify-product-name"
               type="text"
+              maxLength={250}
               className={`input ${isUncertain('product_name') ? 'uncertain' : ''}`}
+              aria-invalid={fieldErrors.product_name ? 'true' : undefined}
+              style={fieldErrors.product_name ? { borderColor: 'var(--error)' } : undefined}
               value={correctedInvoice.product_name}
-              onChange={(e) => updateInvoiceField('product_name', e.target.value)}
+              onChange={(e) => {
+                updateInvoiceField('product_name', e.target.value);
+                if (fieldErrors.product_name) setFieldErrors({});
+              }}
               placeholder="e.g., Samsung Galaxy S24 5G"
             />
+            {fieldErrors.product_name && (
+              <span className="text-sm" style={{ color: 'var(--error-text)', fontSize: '0.8rem' }}>{fieldErrors.product_name}</span>
+            )}
           </label>
           <label className="field">
             <span className="field-label">
@@ -159,12 +181,22 @@ export function VerifyDetailsStep() {
               {statusBadge('brand')}
             </span>
             <input
+              id="verify-brand"
               type="text"
+              maxLength={120}
               className={`input ${isUncertain('brand') ? 'uncertain' : ''}`}
+              aria-invalid={fieldErrors.brand ? 'true' : undefined}
+              style={fieldErrors.brand ? { borderColor: 'var(--error)' } : undefined}
               value={correctedInvoice.brand}
-              onChange={(e) => updateInvoiceField('brand', e.target.value)}
+              onChange={(e) => {
+                updateInvoiceField('brand', e.target.value);
+                if (fieldErrors.brand) setFieldErrors({});
+              }}
               placeholder="e.g., Samsung, Apple, Dell, LG"
             />
+            {fieldErrors.brand && (
+              <span className="text-sm" style={{ color: 'var(--error-text)', fontSize: '0.8rem' }}>{fieldErrors.brand}</span>
+            )}
           </label>
           <label className="field">
             <span className="field-label">
@@ -218,10 +250,15 @@ export function VerifyDetailsStep() {
               {statusBadge('purchase_date')}
             </span>
             <input
+              id="verify-purchase-date"
               type="date"
               className={`input ${isUncertain('purchase_date') ? 'uncertain' : ''}`}
+              aria-invalid={fieldErrors.purchase_date ? 'true' : undefined}
               value={correctedInvoice.purchase_date}
-              onChange={(e) => updateInvoiceField('purchase_date', e.target.value)}
+              onChange={(e) => {
+                updateInvoiceField('purchase_date', e.target.value);
+                if (fieldErrors.purchase_date) setFieldErrors((p) => ({ ...p, purchase_date: undefined }));
+              }}
             />
           </label>
           <label className="field">
@@ -230,12 +267,17 @@ export function VerifyDetailsStep() {
               {statusBadge('purchase_price')}
             </span>
             <input
+              id="verify-purchase-price"
               type="number"
               min="0"
               step="0.01"
               className={`input ${isUncertain('purchase_price') ? 'uncertain' : ''}`}
+              aria-invalid={fieldErrors.purchase_price ? 'true' : undefined}
               value={correctedInvoice.purchase_price}
-              onChange={(e) => updateInvoiceField('purchase_price', e.target.value)}
+              onChange={(e) => {
+                updateInvoiceField('purchase_price', e.target.value);
+                if (fieldErrors.purchase_price) setFieldErrors((p) => ({ ...p, purchase_price: undefined }));
+              }}
             />
           </label>
           <label className="field">
@@ -302,40 +344,45 @@ export function VerifyDetailsStep() {
       <div className="form-section">
         <div className="form-section-title">Warranty information</div>
         <div className="form-grid">
-          <label className="field">
-            <span className="field-label">
+          <div className="field">
+            <label htmlFor="verify-warranty-info" className="field-label">
               <span>Warranty text printed on invoice</span>
               {statusBadge('warranty_information')}
-            </span>
-            <textarea
-              className={`textarea ${isUncertain('warranty_information') ? 'uncertain' : ''}`}
-              style={{ minHeight: 82 }}
+            </label>
+            <IssueTextarea
+              id="verify-warranty-info"
+              className={isUncertain('warranty_information') ? 'uncertain' : ''}
+              rows={3}
+              maxLength={1000}
               value={correctedInvoice.warranty_information}
               onChange={(e) => updateInvoiceField('warranty_information', e.target.value)}
               placeholder="Leave blank if none printed — the agent will research official terms."
             />
-          </label>
+          </div>
           <div className="stack-sm">
             <label className="field">
               <span className="field-label">Warranty provider (optional)</span>
               <input
                 type="text"
+                maxLength={150}
                 className="input"
                 value={correctedInvoice.warranty_provider}
                 onChange={(e) => updateInvoiceField('warranty_provider', e.target.value)}
                 placeholder="e.g., Samsung India"
               />
             </label>
-            <label className="field">
-              <span className="field-label">Extended warranty / plan info (optional)</span>
-              <input
-                type="text"
-                className="input"
+            <div className="field">
+              <label htmlFor="verify-ext-warranty" className="field-label">Extended warranty / plan info (optional)</label>
+              <IssueTextarea
+                id="verify-ext-warranty"
+                as="input"
+                maxLength={500}
                 value={correctedInvoice.extended_warranty_info}
                 onChange={(e) => updateInvoiceField('extended_warranty_info', e.target.value)}
                 placeholder="e.g., OneAssist / AppleCare+ / Samsung Care+"
+                showBar={false}
               />
-            </label>
+            </div>
           </div>
         </div>
       </div>

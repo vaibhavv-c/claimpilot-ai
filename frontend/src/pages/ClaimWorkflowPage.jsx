@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { RotateCcw, FlaskConical, AlertCircle } from 'lucide-react';
 import { useClaim } from '../context/ClaimContext';
@@ -24,6 +24,7 @@ export function ClaimWorkflowPage() {
     issueDetails,
     assessment,
     isDemoClaim,
+    isSyntheticSample,
     startOver,
     loadExistingProduct,
     loading,
@@ -35,9 +36,12 @@ export function ClaimWorkflowPage() {
   const [showResetModal, setShowResetModal] = useState(false);
   const [reuseError, setReuseError] = useState(null);
   const [creatingPersistent, setCreatingPersistent] = useState(false);
+  const submitLockRef = useRef(false);
 
   const isGuestPath = typeof window !== 'undefined' && window.location.pathname === '/guest';
-  const preselectId = !isGuestPath && isAuthenticated ? searchParams.get('productId') : null;
+  const usePersistentWorkflow = !isGuestPath && isAuthenticated;
+
+  const preselectId = usePersistentWorkflow ? searchParams.get('productId') : null;
 
   const handleSelectExistingProduct = async (productId) => {
     setReuseError(null);
@@ -69,54 +73,70 @@ export function ClaimWorkflowPage() {
     };
   }, [preselectId, loadExistingProduct, setSearchParams]);
 
-  // Intercept Analyse Warranty when claiming against an existing registered product
-  const handleStartPersistentFromExisting = async () => {
-    if (!existingProductContext?.productId || creatingPersistent) return false;
+  // Persist ALL authenticated claims to SQLite (whether reusing a registered product OR uploading a new invoice!)
+  const handleStartPersistentClaim = async () => {
+    if (!usePersistentWorkflow || submitLockRef.current || creatingPersistent) return false;
+    submitLockRef.current = true;
     setCreatingPersistent(true);
     setReuseError(null);
     try {
+      const parsedPrice = String(correctedInvoice.purchase_price ?? '').trim();
       const created = await api.createPersistentClaim({
-        product_id: existingProductContext.productId,
+        product_id: existingProductContext?.productId || null,
         product_snapshot: {
-          product_name: correctedInvoice.product_name || null,
-          brand: correctedInvoice.brand || null,
-          manufacturer: correctedInvoice.manufacturer || null,
-          model_number: correctedInvoice.model_number || null,
-          product_category: correctedInvoice.product_category || null,
-          serial_number: correctedInvoice.serial_number || null,
-          purchase_date: correctedInvoice.purchase_date || null,
-          purchase_price: correctedInvoice.purchase_price !== '' ? Number(correctedInvoice.purchase_price) : null,
-          currency: correctedInvoice.currency || 'INR',
-          seller_name: correctedInvoice.seller_name || null,
-          invoice_number: correctedInvoice.invoice_number || null,
-          warranty_provider: correctedInvoice.warranty_provider || null,
-          warranty_information: correctedInvoice.warranty_information || null,
-          extended_warranty_info: correctedInvoice.extended_warranty_info || null,
-          country_region: correctedInvoice.country_region || 'India',
+          product_name: correctedInvoice.product_name?.trim() || null,
+          brand: correctedInvoice.brand?.trim() || null,
+          manufacturer: correctedInvoice.manufacturer?.trim() || null,
+          model_number: correctedInvoice.model_number?.trim() || null,
+          product_category: correctedInvoice.product_category?.trim() || null,
+          serial_number: correctedInvoice.serial_number?.trim() || null,
+          purchase_date: correctedInvoice.purchase_date?.trim() || null,
+          purchase_price: parsedPrice !== '' && Number.isFinite(Number(parsedPrice)) ? Number(parsedPrice) : null,
+          currency: correctedInvoice.currency?.trim() || 'INR',
+          seller_name: correctedInvoice.seller_name?.trim() || null,
+          invoice_number: correctedInvoice.invoice_number?.trim() || null,
+          warranty_provider: correctedInvoice.warranty_provider?.trim() || null,
+          warranty_information: correctedInvoice.warranty_information?.trim() || null,
+          extended_warranty_info: correctedInvoice.extended_warranty_info?.trim() || null,
+          country_region: correctedInvoice.country_region?.trim() || 'India',
         },
         issue_description: issueDescription.trim(),
-        issue_start_date: issueDetails.issue_start_date || null,
+        issue_start_date: issueDetails.issue_start_date?.trim() || null,
         reported_damage: issueDetails.physical_damage || 'unknown',
         liquid_damage: issueDetails.liquid_damage || 'unknown',
         previous_repair_details: issueDetails.previous_repair || 'unknown',
         modifications: issueDetails.modifications || 'unknown',
-        additional_details: issueDetails.additional_details || null,
-        extended_warranty_provider: issueDetails.extended_warranty_provider || null,
+        additional_details: issueDetails.additional_details?.trim() || null,
+        extended_warranty_provider: issueDetails.extended_warranty_provider?.trim() || null,
+        is_synthetic_sample: Boolean(isSyntheticSample),
       });
-      await api.startPersistentInvestigation(created.id);
       await startOver();
+      try {
+        await api.startPersistentInvestigation(created.id);
+      } catch (invErr) {
+        // Claim is safely saved in SQLite as a draft even if investigation start fails
+        navigate(`/claims/${created.id}`, {
+          state: { investigationStartError: invErr.message || 'Could not start investigation automatically. Please retry from Issue & Run.' },
+        });
+        return true;
+      }
       navigate(`/claims/${created.id}`);
       return true;
     } catch (err) {
-      setReuseError(err.message || 'Could not start investigation for this product.');
+      setReuseError(err.message || 'Could not save this claim right now. Please try again.');
       return false;
     } finally {
+      submitLockRef.current = false;
       setCreatingPersistent(false);
     }
   };
 
+  const hasProductIdentity = Boolean(
+    (correctedInvoice.product_name || '').trim() || (correctedInvoice.brand || '').trim()
+  );
+
   let maxReachable = 1;
-  if (claimId || existingProductContext) maxReachable = 3;
+  if (claimId || existingProductContext) maxReachable = hasProductIdentity ? 3 : 2;
   if (assessment) maxReachable = 6;
 
   const hasProgress = Boolean(claimId) || Boolean(existingProductContext) || step > 1;
@@ -170,18 +190,24 @@ export function ClaimWorkflowPage() {
       <WorkflowStepper
         currentStep={step}
         maxReachableStep={maxReachable}
-        onStepClick={(target) => setStep(target)}
+        onStepClick={(target) => {
+          if (target >= 3 && !hasProductIdentity) {
+            setStep(2);
+            return;
+          }
+          setStep(target);
+        }}
       />
 
       {step === 1 && (
         <InvoiceUploadStep
-          onSelectExistingProduct={!isGuestPath && isAuthenticated ? handleSelectExistingProduct : null}
+          onSelectExistingProduct={usePersistentWorkflow ? handleSelectExistingProduct : null}
         />
       )}
       {step === 2 && <VerifyDetailsStep />}
       {step === 3 && (
         <DescribeIssueStep
-          onSubmitOverride={existingProductContext ? handleStartPersistentFromExisting : null}
+          onSubmitOverride={usePersistentWorkflow ? handleStartPersistentClaim : null}
           submittingOverride={creatingPersistent}
         />
       )}

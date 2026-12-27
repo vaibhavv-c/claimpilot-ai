@@ -164,9 +164,26 @@ export function ClaimProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    checkHealth();
-    const interval = window.setInterval(checkHealth, 30000);
-    return () => window.clearInterval(interval);
+    const shouldPollHere = () => {
+      if (typeof window === 'undefined') return true;
+      if (document.visibilityState !== 'visible') return false;
+      const p = window.location.pathname;
+      return p !== '/login' && p !== '/register';
+    };
+    if (shouldPollHere()) {
+      checkHealth();
+    }
+    const interval = window.setInterval(() => {
+      if (shouldPollHere()) checkHealth();
+    }, 30000);
+    const onVis = () => {
+      if (shouldPollHere()) checkHealth();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [checkHealth]);
 
   const clearDownstreamResults = useCallback(() => {
@@ -190,27 +207,44 @@ export function ClaimProvider({ children }) {
     });
   }, [stopPolling]);
 
-  // Clear stale claim state if another tab logs out or session expires (never impacts Guest Demo on /guest)
+  // Clear stale claim state on BOTH same-tab logout/account-switch and cross-tab logout/session_expired
   useEffect(() => {
-    return subscribeAuthEvents((ev) => {
+    const resetAllClaimState = () => {
+      requestSeqRef.current += 1;
+      assessInFlightRef.current = false;
+      emailInFlightRef.current = false;
+      clearDownstreamResults();
+      setClaimId(null);
+      setExistingProductContext(null);
+      setIsDemoClaim(false);
+      setIsSyntheticSample(false);
+      setUploadedFile(null);
+      setExtractionMeta(null);
+      setExtractedSnapshot({ ...EMPTY_INVOICE });
+      setCorrectedInvoice({ ...EMPTY_INVOICE });
+      setUserModifiedFields([]);
+      setSelectedCandidateIdx(0);
+      setIssueDescription('');
+      setIssueDetails({ ...EMPTY_ISSUE_DETAILS });
+      setError(null);
+      setStep(1);
+    };
+
+    const unsubCrossTab = subscribeAuthEvents((ev) => {
       if (typeof window !== 'undefined' && window.location.pathname === '/guest') return;
       if (ev.type === 'logout' || ev.type === 'session_expired') {
-        requestSeqRef.current += 1;
-        assessInFlightRef.current = false;
-        emailInFlightRef.current = false;
-        clearDownstreamResults();
-        setClaimId(null);
-        setUploadedFile(null);
-        setExtractionMeta(null);
-        setExtractedSnapshot({ ...EMPTY_INVOICE });
-        setCorrectedInvoice({ ...EMPTY_INVOICE });
-        setUserModifiedFields([]);
-        setIssueDescription('');
-        setIssueDetails({ ...EMPTY_ISSUE_DETAILS });
-        setError(null);
-        setStep(1);
+        resetAllClaimState();
       }
     });
+    const onLocalReset = () => {
+      if (typeof window !== 'undefined' && window.location.pathname === '/guest') return;
+      resetAllClaimState();
+    };
+    window.addEventListener('cp_local_auth_reset', onLocalReset);
+    return () => {
+      unsubCrossTab();
+      window.removeEventListener('cp_local_auth_reset', onLocalReset);
+    };
   }, [clearDownstreamResults]);
 
   const updateInvoiceField = useCallback(
@@ -288,6 +322,10 @@ export function ClaimProvider({ children }) {
       setCorrectedInvoice(form);
       setUserModifiedFields([]);
       setSelectedCandidateIdx(0);
+      // Reset issue inputs so stale text from a previous attempt never leaks into a new product claim
+      setIssueDescription('');
+      setIssueDetails({ ...EMPTY_ISSUE_DETAILS });
+      setError(null);
       setStep(2);
     },
     [clearDownstreamResults]
@@ -452,6 +490,10 @@ export function ClaimProvider({ children }) {
       setCorrectedInvoice(form);
       setUserModifiedFields([]);
       setSelectedCandidateIdx(0);
+      // Reset issue inputs so stale text from a previous attempt never leaks into a new product claim
+      setIssueDescription('');
+      setIssueDetails({ ...EMPTY_ISSUE_DETAILS });
+      setError(null);
       setStep(2);
       return true;
     },

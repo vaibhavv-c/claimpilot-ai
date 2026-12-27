@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 import { useClaim } from '../../context/ClaimContext';
 import { IssueTextarea } from '../common/IssueTextarea';
@@ -46,26 +46,58 @@ export function DescribeIssueStep({ onSubmitOverride = null, submittingOverride 
   } = useClaim();
 
   const [validationError, setValidationError] = useState(null);
+  const [issueFieldError, setIssueFieldError] = useState(null);
+  const [missingProductIdentity, setMissingProductIdentity] = useState(false);
+  const submitLockRef = useRef(false);
   const ctx = detectProductContext({
     productName: correctedInvoice.product_name,
     category: correctedInvoice.product_category,
     notes: correctedInvoice.warranty_information,
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (issueDescription.trim().length < 10) {
+    if (submitLockRef.current || loading.assess || submittingOverride) return;
+
+    const hasIdentity = Boolean(
+      (correctedInvoice.product_name || '').trim() || (correctedInvoice.brand || '').trim()
+    );
+    if (!hasIdentity) {
+      setMissingProductIdentity(true);
+      setIssueFieldError(null);
       setValidationError(
-        'Please describe the observed product issue in at least 10 characters so the agent can investigate relevant warranty terms.'
+        'Product name or brand is required before analysing warranty terms. Please review your invoice details first.'
       );
       return;
     }
-    setValidationError(null);
-    if (typeof onSubmitOverride === 'function') {
-      onSubmitOverride();
+    setMissingProductIdentity(false);
+
+    const cleanedIssue = issueDescription.trim();
+    if (cleanedIssue.length < 10) {
+      const msg =
+        cleanedIssue.length === 0
+          ? 'Please describe the observed product issue (cannot be blank or spaces only).'
+          : 'Please describe the observed product issue in at least 10 characters so the agent can investigate relevant warranty terms.';
+      setIssueFieldError(msg);
+      setValidationError(msg);
+      const el = document.getElementById('issue-desc-input');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus();
       return;
     }
-    runAssessment();
+
+    setIssueFieldError(null);
+    setValidationError(null);
+    submitLockRef.current = true;
+    try {
+      if (typeof onSubmitOverride === 'function') {
+        await onSubmitOverride();
+        return;
+      }
+      await runAssessment();
+    } finally {
+      submitLockRef.current = false;
+    }
   };
 
   const applyExample = () => {
@@ -81,7 +113,7 @@ export function DescribeIssueStep({ onSubmitOverride = null, submittingOverride 
     ctx.showPhysicalDamage || ctx.showLiquidDamage || ctx.showPreviousRepair || ctx.showModifications;
 
   return (
-    <form className="card stack-md" onSubmit={handleSubmit}>
+    <form className="card stack-md" noValidate onSubmit={handleSubmit}>
       <div>
         <div className="inline-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <h2 className="card-title">Confirm details &amp; describe the issue</h2>
@@ -124,7 +156,16 @@ export function DescribeIssueStep({ onSubmitOverride = null, submittingOverride 
       {validationError && (
         <div className="alert alert-error" role="alert">
           <AlertCircle size={18} className="alert-icon" aria-hidden="true" />
-          <div className="alert-content">{validationError}</div>
+          <div className="alert-content stack-sm">
+            <div>{validationError}</div>
+            {missingProductIdentity && (
+              <div>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStep(2)}>
+                  Review Product Details
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -143,10 +184,17 @@ export function DescribeIssueStep({ onSubmitOverride = null, submittingOverride 
         <IssueTextarea
           id="issue-desc-input"
           value={issueDescription}
-          onChange={(e) => updateIssueDescription(e.target.value)}
+          onChange={(e) => {
+            updateIssueDescription(e.target.value);
+            if (issueFieldError) {
+              setIssueFieldError(null);
+              setValidationError(null);
+            }
+          }}
           placeholder={ctx.placeholder}
           rows={4}
           maxLength={2000}
+          error={issueFieldError}
           required
         />
       </div>

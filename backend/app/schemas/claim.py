@@ -90,6 +90,14 @@ class ClaimAssessRequest(BaseModel):
     user_modified_fields: List[str] = Field(default_factory=list)
     use_fallback_model: bool = False
 
+    @field_validator("issue_description")
+    @classmethod
+    def check_issue_not_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 10:
+            raise ValueError("Issue description must contain at least 10 non-whitespace characters.")
+        return cleaned
+
 
 class ClarificationQuestion(BaseModel):
     id: str

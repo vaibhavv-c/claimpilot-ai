@@ -135,7 +135,8 @@ export function PublicLayout({ children }) {
             type="button"
             className="icon-btn pub-mobile-toggle"
             onClick={() => setDrawerOpen(true)}
-            aria-label="Open navigation menu"
+            aria-label="Open site navigation menu"
+            aria-expanded={drawerOpen}
           >
             <Menu size={18} />
           </button>

@@ -11,7 +11,6 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
-  Radio,
   Search,
   Settings,
 } from 'lucide-react';
@@ -41,7 +40,7 @@ function isMobileViewport() {
 
 export function AppLayout({ children }) {
   const { user, isAuthenticated, logout } = useAuth();
-  const { health, checkHealth } = useClaim();
+  const { health } = useClaim();
   const { resolved } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -120,22 +119,6 @@ export function AppLayout({ children }) {
         : 'ClaimPilot AI');
 
   const isDemo = health.status === 'connected' && health.demo_mode;
-  const isLiveReady = health.status === 'connected' && !health.demo_mode && health.services_ready;
-  let badgeClass = 'connection-badge';
-  let badgeLabel = 'Checking';
-  if (health.status === 'disconnected') {
-    badgeClass += ' disconnected';
-    badgeLabel = 'Offline';
-  } else if (isDemo) {
-    badgeClass += ' demo';
-    badgeLabel = 'Demo';
-  } else if (isLiveReady) {
-    badgeClass += ' connected';
-    badgeLabel = 'Live AI';
-  } else {
-    badgeClass += ' partial';
-    badgeLabel = 'Setup';
-  }
 
   // Simplified Guest Mode shell: zero sidebar, zero hamburger, zero clutter
   if (isGuestMode) {
@@ -150,10 +133,6 @@ export function AppLayout({ children }) {
             <span className="badge badge-warning">Guest Demo</span>
           </div>
           <div className="inline-actions" style={{ gap: 8 }}>
-            <button type="button" className={badgeClass} onClick={checkHealth} title={health.message} style={{ cursor: 'pointer' }}>
-              <span className="connection-dot" aria-hidden="true" />
-              <span className="conn-label">{badgeLabel}</span>
-            </button>
             <ThemeToggle />
             <Link to="/login" className="btn btn-secondary btn-sm">Sign in</Link>
             <Link to="/register" className="btn btn-primary btn-sm">Save account</Link>
@@ -225,11 +204,6 @@ export function AppLayout({ children }) {
         </nav>
 
         <div className="sidebar-footer">
-          <div className={`sidebar-mode-dot ${isDemo ? 'demo' : isLiveReady ? 'live' : ''}`} title={health.message}>
-            {isDemo ? <FlaskConical size={15} /> : <Radio size={15} />}
-            <span>{isDemo ? 'DEMO MODE' : isLiveReady ? 'Live AI Ready' : 'Offline / Setup'}</span>
-          </div>
-
           {isAuthenticated ? (
             <button type="button" className="sidebar-link" onClick={handleLogout}>
               <LogOut size={16} /> <span>Sign out ({user?.full_name?.split(' ')[0]})</span>
@@ -270,10 +244,6 @@ export function AppLayout({ children }) {
               style={{ color: 'var(--text-secondary)' }}
             >
               <Search size={14} /> <span>Quick jump</span> <span className="shortcut-hint">{shortcutLabel}</span>
-            </button>
-            <button type="button" className={badgeClass} onClick={checkHealth} title={health.message} style={{ cursor: 'pointer' }}>
-              <span className="connection-dot" aria-hidden="true" />
-              <span className="conn-label">{badgeLabel}</span>
             </button>
             <ThemeToggle />
           </div>

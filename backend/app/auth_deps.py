@@ -25,21 +25,21 @@ def _resolve_session(
         return None
     token_hash = hash_session_token(raw_token)
     now = datetime.now(timezone.utc)
-    sess = db.execute(
-        select(AuthSession).where(
+    row = db.execute(
+        select(User, AuthSession)
+        .join(AuthSession, AuthSession.user_id == User.id)
+        .where(
             AuthSession.token_hash == token_hash,
             AuthSession.revoked_at.is_(None),
         )
-    ).scalar_one_or_none()
-    if sess is None:
+    ).first()
+    if row is None:
         return None
+    user, sess = row
     exp = sess.expires_at
     if exp.tzinfo is None:
         exp = exp.replace(tzinfo=timezone.utc)
     if exp <= now:
-        return None
-    user = db.execute(select(User).where(User.id == sess.user_id)).scalar_one_or_none()
-    if user is None:
         return None
     return user, sess
 

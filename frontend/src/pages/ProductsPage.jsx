@@ -10,6 +10,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { PaginationBar } from '../components/common/PaginationBar';
+import { IssueTextarea } from '../components/common/IssueTextarea';
 import { api } from '../services/api';
 
 const PAGE_SIZE = 12;
@@ -369,7 +370,17 @@ export function AddProductPage() {
               <div className="field"><label htmlFor="prod-seller" className="field-label">Seller name</label><input id="prod-seller" className="input" value={form.seller_name} onChange={(e) => setForm((p) => ({ ...p, seller_name: e.target.value }))} /></div>
               <div className="field"><label htmlFor="prod-inv" className="field-label">Invoice number</label><input id="prod-inv" className="input" value={form.invoice_number} onChange={(e) => setForm((p) => ({ ...p, invoice_number: e.target.value }))} /></div>
               <div className="field"><label htmlFor="prod-dur" className="field-label">Warranty duration (months)</label><input id="prod-dur" type="number" min="1" max="240" className="input" placeholder="Leave blank if unknown" value={form.warranty_duration_months} onChange={(e) => setForm((p) => ({ ...p, warranty_duration_months: e.target.value }))} /></div>
-              <div className="field"><label htmlFor="prod-ext" className="field-label">Extended warranty info (optional)</label><input id="prod-ext" className="input" value={form.extended_warranty_details} onChange={(e) => setForm((p) => ({ ...p, extended_warranty_details: e.target.value }))} /></div>
+              <div className="field field-full">
+                <label htmlFor="prod-ext" className="field-label">Extended warranty info (optional)</label>
+                <IssueTextarea
+                  id="prod-ext"
+                  value={form.extended_warranty_details}
+                  onChange={(e) => setForm((p) => ({ ...p, extended_warranty_details: e.target.value }))}
+                  placeholder="Plan provider, policy number, coverage period, or key terms..."
+                  rows={2}
+                  maxLength={1000}
+                />
+              </div>
             </div>
           </form>
         )}

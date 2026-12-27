@@ -27,6 +27,7 @@ export function ResearchLoadingStep() {
   } = useClaim();
 
   const [clarifyAnswers, setClarifyAnswers] = useState({});
+  const [clarifyError, setClarifyError] = useState(null);
 
   const steps = agentStatus?.steps || [];
   const decisions = Array.from(new Set(agentStatus?.adaptive_decisions || []));
@@ -99,11 +100,27 @@ export function ResearchLoadingStep() {
           {questions.length > 0 && (
             <form
               className="stack-sm mt-2"
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
-                submitClarification(clarifyAnswers);
+                for (const q of questions) {
+                  if (q.required && !String(clarifyAnswers[q.field] || '').trim()) {
+                    setClarifyError(`Please answer: ${q.question}`);
+                    window.setTimeout(() => document.getElementById(`clarify-${q.id}`)?.focus(), 40);
+                    return;
+                  }
+                }
+                setClarifyError(null);
+                const cleaned = {};
+                Object.entries(clarifyAnswers).forEach(([k, v]) => {
+                  cleaned[k] = String(v || '').trim();
+                });
+                submitClarification(cleaned);
               }}
             >
+              {clarifyError && (
+                <div className="alert alert-error text-sm" role="alert">{clarifyError}</div>
+              )}
               {questions.map((q) => (
                 <div key={q.id} className="field">
                   <label htmlFor={`clarify-${q.id}`} className="field-label">{q.question}</label>
@@ -114,7 +131,10 @@ export function ResearchLoadingStep() {
                     className="input"
                     required={q.required}
                     value={clarifyAnswers[q.field] || ''}
-                    onChange={(e) => setClarifyAnswers((p) => ({ ...p, [q.field]: e.target.value }))}
+                    onChange={(e) => {
+                      setClarifyAnswers((p) => ({ ...p, [q.field]: e.target.value }));
+                      if (clarifyError) setClarifyError(null);
+                    }}
                   />
                 </div>
               ))}

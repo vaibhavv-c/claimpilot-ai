@@ -113,6 +113,14 @@ class ProfileUpdateRequest(BaseModel):
 
 class ProductCreateRequest(BaseModel):
     product_name: str = Field(min_length=2, max_length=250)
+
+    @field_validator("product_name")
+    @classmethod
+    def check_product_name_not_blank(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Product name must contain at least 2 characters.")
+        return cleaned
     brand: Optional[str] = Field(default=None, max_length=120)
     manufacturer: Optional[str] = Field(default=None, max_length=120)
     model_number: Optional[str] = Field(default=None, max_length=120)
@@ -164,6 +172,15 @@ class ServiceRecordCreateRequest(BaseModel):
     summary: str = Field(min_length=3, max_length=1500)
     cost: Optional[float] = Field(default=None, ge=0)
     currency: str = Field(default="INR", max_length=10)
+
+
+    @field_validator("summary")
+    @classmethod
+    def check_summary_not_blank(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Service summary must contain at least 3 characters.")
+        return cleaned
 
 
 class DocumentRenameRequest(BaseModel):

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -43,13 +43,14 @@ const CLAIM_STATUSES = [
 export function ClaimDetailPage() {
   const { claimId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { resolved } = useTheme();
   const [claim, setClaim] = useState(null);
   const [agentLive, setAgentLive] = useState(null);
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(() => location.state?.investigationStartError || null);
   const [copied, setCopied] = useState('');
   const [mailtoNotice, setMailtoNotice] = useState('');
   const [issueForm, setIssueForm] = useState({
@@ -443,10 +444,17 @@ export function ClaimDetailPage() {
             <label className="field"><span className="field-label">Email type</span><select className="select" value={emailPurpose} onChange={(e) => setEmailPurpose(e.target.value)}><option value="warranty_claim">Initial Warranty Claim</option><option value="warranty_clarification">Terms Clarification</option><option value="inspection_request">Inspection Request</option><option value="rejection_followup">Rejection Follow-Up</option></select></label>
             <label className="field"><span className="field-label">Recipient email (optional)</span><input type="email" className="input" value={emailRecipient} onChange={(e) => setEmailRecipient(e.target.value)} /></label>
           </div>
-          <label className="field">
-            <span className="field-label">Reported issue description (editable)</span>
-            <textarea className="textarea" rows={3} value={emailIssueOverride} onChange={(e) => setEmailIssueOverride(e.target.value)} placeholder="Describe what happens when you use the product..." />
-          </label>
+          <div className="field">
+            <label htmlFor="detail-email-issue-override" className="field-label">Reported issue description (editable)</label>
+            <IssueTextarea
+              id="detail-email-issue-override"
+              rows={3}
+              maxLength={2000}
+              value={emailIssueOverride}
+              onChange={(e) => setEmailIssueOverride(e.target.value)}
+              placeholder="Describe what happens when you use the product..."
+            />
+          </div>
           {emailClarification && (
             <div className="card-subtle stack-sm" style={{ borderColor: 'var(--warning-border)', background: 'var(--warning-bg)' }} role="status">
               <strong className="text-sm" style={{ color: 'var(--warning-text)' }}>Clarification needed before drafting a claim email</strong>

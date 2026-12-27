@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Download, FilePlus2, Trash2, UploadCloud, Wrench } from 'lucide-react';
 import { ConfirmModal } from '../components/common/ConfirmModal';
+import { IssueTextarea } from '../components/common/IssueTextarea';
 import { api } from '../services/api';
 
 export function ProductPassportPage() {
@@ -180,7 +181,18 @@ export function ProductPassportPage() {
             <div className="inline-actions"><Wrench size={17} /><h3 className="card-title">Add Service Record ({service_records.length})</h3></div>
             <label className="field"><span className="field-label">Service date *</span><input type="date" className="input" required value={serviceForm.service_date} onChange={(e) => setServiceForm((p) => ({ ...p, service_date: e.target.value }))} /></label>
             <label className="field"><span className="field-label">Provider / Service centre</span><input className="input" value={serviceForm.provider_name} onChange={(e) => setServiceForm((p) => ({ ...p, provider_name: e.target.value }))} /></label>
-            <label className="field"><span className="field-label">Summary *</span><textarea className="textarea" required style={{ minHeight: 80 }} value={serviceForm.summary} onChange={(e) => setServiceForm((p) => ({ ...p, summary: e.target.value }))} /></label>
+            <div className="field">
+              <label htmlFor="passport-service-summary" className="field-label">Summary *</label>
+              <IssueTextarea
+                id="passport-service-summary"
+                rows={3}
+                maxLength={1500}
+                required
+                value={serviceForm.summary}
+                onChange={(e) => setServiceForm((p) => ({ ...p, summary: e.target.value }))}
+                placeholder="Describe diagnostics, parts replaced, or job-sheet notes..."
+              />
+            </div>
             <label className="field"><span className="field-label">Cost (INR, optional)</span><input type="number" min="0" step="0.01" className="input" value={serviceForm.cost} onChange={(e) => setServiceForm((p) => ({ ...p, cost: e.target.value }))} /></label>
             <button type="submit" className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }}>Save Service Record</button>
           </form>
