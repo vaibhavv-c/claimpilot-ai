@@ -1,0 +1,60 @@
+# ClaimPilot AI — Cross-Platform Frontend Justfile (macOS, Linux, Windows PowerShell)
+
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+npm_cmd := if os_family() == "windows" { "npm.cmd" } else { "npm" }
+
+# List all available frontend recipes
+default:
+    @just --list
+
+# Diagnose OS, Node.js, npm, lockfile, and .env configuration
+doctor:
+    node -e "const fs=require('fs'),os=require('os'); console.log('OS:', os.platform(), os.arch()); console.log('Node:', process.version); console.log('package-lock.json:', fs.existsSync('package-lock.json')); console.log('node_modules:', fs.existsSync('node_modules')); console.log('.env exists:', fs.existsSync('.env'));"
+
+# Safe first-time setup (installs locked dependencies and bootstraps .env if absent)
+setup: install
+    node -e "const fs=require('fs'); if(!fs.existsSync('.env') && fs.existsSync('.env.example')){fs.copyFileSync('.env.example','.env'); console.log('Created .env from .env.example');} else {console.log('.env preserved');}"
+
+# Install frontend dependencies reproducibly using npm ci when lockfile exists
+install:
+    node -e "const fs=require('fs'),cp=require('child_process'); const cmd=fs.existsSync('package-lock.json')?'ci':'install'; const bin=process.platform==='win32'?'npm.cmd':'npm'; const r=cp.spawnSync(bin,[cmd],{stdio:'inherit'}); process.exit(r.status ?? 1);"
+
+# Start Vite development server
+dev:
+    {{npm_cmd}} run dev
+
+# Build production bundle locally (no deployment)
+build:
+    {{npm_cmd}} run build
+
+# Preview local production build
+preview:
+    {{npm_cmd}} run preview
+
+# Run frontend tests (exits non-zero honestly if no test runner is configured)
+test:
+    node -e "const pkg=require('./package.json'); if(!pkg.scripts || !pkg.scripts.test){console.error('No frontend automated test script is configured in package.json (use just lint && just build).'); process.exit(1);} const cp=require('child_process'); const bin=process.platform==='win32'?'npm.cmd':'npm'; const r=cp.spawnSync(bin,['test'],{stdio:'inherit'}); process.exit(r.status ?? 1);"
+
+# Run ESLint across frontend source
+lint:
+    {{npm_cmd}} run lint
+
+# Run formatter if configured (no fake success if Prettier is not installed)
+format:
+    node -e "const fs=require('fs'); console.log(fs.existsSync('node_modules/.bin/prettier') ? 'Run npx prettier --write src' : 'Prettier is not configured in this project.');"
+
+# Safely remove generated dist/ and Vite cache only (never touches .env or src/)
+clean:
+    node -e "const fs=require('fs'); for (const p of ['dist','node_modules/.vite']) { if (fs.existsSync(p)) fs.rmSync(p,{recursive:true,force:true}); } console.log('Safe build cache cleanup completed');"
+
+# Remove node_modules and reinstall cleanly from package-lock.json
+reinstall:
+    node -e "const fs=require('fs'),cp=require('child_process'); if (fs.existsSync('node_modules')) fs.rmSync('node_modules',{recursive:true,force:true}); const bin=process.platform==='win32'?'npm.cmd':'npm'; const r=cp.spawnSync(bin,['ci'],{stdio:'inherit'}); process.exit(r.status ?? 1);"
+
+# Verify lint and local production build
+check: lint build
+
+# Inspect outdated npm packages safely (does not mutate lockfile)
+update:
+    {{npm_cmd}} outdated || node -e "process.exit(0)"

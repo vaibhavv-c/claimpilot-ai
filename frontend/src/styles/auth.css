@@ -1,0 +1,93 @@
+/* Dedicated Viewport-Centred Authentication Layout — Theme-aware ambient backdrop */
+
+.auth-viewport {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  position: relative;
+  background: var(--ambient-bg);
+  transition: background var(--dur-theme) var(--ease-std);
+}
+
+.auth-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.auth-topbar > * {
+  pointer-events: auto;
+}
+
+.auth-card {
+  width: min(100%, 440px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: clamp(1.5rem, 3vw, 2rem);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block: var(--space-6);
+  animation: authEnter var(--dur-enter) var(--ease-emph) backwards;
+}
+
+@keyframes authEnter {
+  from { opacity: 0; transform: translateY(10px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.auth-pw-wrap {
+  position: relative;
+}
+
+.auth-pw-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 6px;
+  border-radius: var(--radius-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-pw-btn:hover {
+  color: var(--text);
+  background: var(--surface-subtle);
+}
+
+.pw-rules {
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pw-rule-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pw-rule-item.met {
+  color: var(--success);
+  font-weight: 600;
+}
